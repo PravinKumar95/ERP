@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  check-backend:
+    name: Check erp-backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check backend
+        run: cargo check --package erp-backend
+
+  check-frontend:
+    name: Check erp-app (Web / WASM)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (nightly required by gpui-pre-web)
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Check frontend (WASM)
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'http://127.0.0.1:9000/lambda-url/erp-backend' }}
+        run: cargo check --package erp-app --target wasm32-unknown-unknown

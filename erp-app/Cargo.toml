@@ -1,0 +1,29 @@
+[package]
+name = "erp-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.6" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.6" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+chrono = { version = "0.4.40", features = ["serde"] }
+base64 = "0.22"
+unicode-segmentation = "1.13"
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls"] }
+tokio = { version = "1.39.0", features = ["rt", "macros"] }
+dirs = "6.0.0"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+reqwest = { version = "0.13.4", default-features = false, features = ["json"] }
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Window", "Storage"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.6", features = ["font-kit", "runtime_shaders"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.6", features = ["wayland", "x11"] }
