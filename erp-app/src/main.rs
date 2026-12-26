@@ -1,3 +1,4 @@
+// Initial deployment trigger.
 #![cfg_attr(target_family = "wasm", no_main)]
 
 mod app;
