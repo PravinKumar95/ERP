@@ -23,15 +23,15 @@ jobs:
         run: cargo check --package erp-backend
 
   check-frontend:
-    name: Check erp-app (Web / WASM)
+    name: Check erp-app (Dioxus WASM)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain (nightly required by gpui-pre-web)
-        uses: dtolnay/rust-toolchain@nightly
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 

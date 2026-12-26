@@ -1,16 +1,11 @@
-use gpui::{Div, div, prelude::*, px};
+use dioxus::prelude::*;
 
-use crate::theme::Theme;
-
-pub fn logo_mark(size_px: f32, theme: Theme) -> Div {
-    div()
-        .size(px(size_px))
-        .rounded_lg()
-        .bg(theme.accent)
-        .text_color(gpui::white())
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_sm()
-        .child("E")
+#[component]
+pub fn Logo(#[props(default = "h-8 w-8".to_string())] class: String) -> Element {
+    rsx! {
+        div {
+            class: "{class} rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm select-none shrink-0",
+            "E"
+        }
+    }
 }

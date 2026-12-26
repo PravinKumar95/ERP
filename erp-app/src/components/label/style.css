@@ -1,0 +1,14 @@
+/* Label Styles */
+.dx-label {
+  display: flex;
+  align-items: center;
+  color: var(--secondary-color-4);
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+@media (min-width: 640px) {
+  .dx-label {
+    font-size: 0.875rem;
+  }
+}

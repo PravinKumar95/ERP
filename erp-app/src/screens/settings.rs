@@ -1,127 +1,68 @@
-use gpui::{Context, Div, div, prelude::*, px};
+use dioxus::prelude::*;
 
-use crate::app::ErpApp;
-use crate::components::badge::{BadgeTone, badge};
-use crate::components::button::{ButtonVariant, button};
-use crate::components::card::{card, card_header};
-use crate::theme::ThemeMode;
+use crate::components::card::{Card, CardContent, CardDescription, CardHeader, CardTitle};
+use crate::components::theme_toggle::ThemeToggle;
+use crate::i18n::tr;
 
-pub fn render_settings(app: &ErpApp, cx: &mut Context<ErpApp>) -> Div {
-    let theme = app.theme();
+#[component]
+pub fn Settings() -> Element {
+    let settings_title = tr("settings");
 
-    let light_variant = if app.theme_mode == ThemeMode::Light {
-        ButtonVariant::Primary
-    } else {
-        ButtonVariant::Outline
-    };
-    let dark_variant = if app.theme_mode == ThemeMode::Dark {
-        ButtonVariant::Primary
-    } else {
-        ButtonVariant::Outline
-    };
+    rsx! {
+        div { class: "flex flex-col h-full w-full min-h-0",
+            div { class: "shrink-0 p-3 md:p-6 pb-2 md:pb-3 border-b border-stone-200/60 dark:border-stone-800 bg-white dark:bg-stone-900 flex flex-col gap-1",
+                h1 { class: "text-lg md:text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 truncate", "⚙️ {settings_title}" }
+                p { class: "hidden sm:block text-xs md:text-sm text-gray-500 dark:text-gray-400",
+                    "Manage your display preferences and theme appearance"
+                }
+            }
 
-    let light_btn = button("theme-light-btn", "Light", light_variant, theme).on_click(
-        cx.listener(|this, _, _, cx| {
-            this.set_theme_mode(ThemeMode::Light, cx);
-        }),
-    );
+            div { class: "flex-1 overflow-y-auto min-h-0 p-3 md:p-6",
+                div { class: "flex flex-col gap-4 md:gap-6 w-full max-w-5xl mx-auto pb-16 md:pb-20",
+                    Card {
+                        CardHeader {
+                            div { class: "flex items-center gap-2",
+                                span { class: "text-xl", "🎨" }
+                                CardTitle { class: "text-lg font-semibold", "Appearance & Theme" }
+                            }
+                            CardDescription { "Switch between light and dark color themes." }
+                        }
+                        CardContent { class: "pt-2 space-y-4",
+                            div { class: "flex items-center justify-between gap-3 p-3 bg-stone-50 dark:bg-stone-800/50 rounded-lg border border-stone-200 dark:border-stone-700/60",
+                                div {
+                                    div { class: "text-sm font-medium text-gray-900 dark:text-gray-100", "Interface Mode" }
+                                    div { class: "text-xs text-gray-500 dark:text-gray-400", "Toggle Light or Dark theme" }
+                                }
+                                ThemeToggle {}
+                            }
+                        }
+                    }
 
-    let dark_btn = button("theme-dark-btn", "Dark", dark_variant, theme).on_click(
-        cx.listener(|this, _, _, cx| {
-            this.set_theme_mode(ThemeMode::Dark, cx);
-        }),
-    );
-
-    let info_item = |label: &'static str, value: &'static str| {
-        div()
-            .flex_1()
-            .min_w(px(180.0))
-            .p(px(14.0))
-            .rounded_lg()
-            .bg(theme.bg_subtle)
-            .border_1()
-            .border_color(theme.border)
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .child(div().text_xs().text_color(theme.text_muted).child(label))
-            .child(div().text_sm().text_color(theme.text_primary).child(value))
-    };
-
-    div()
-        .w_full()
-        .max_w(px(1120.0))
-        .mx_auto()
-        .flex()
-        .flex_col()
-        .gap(px(20.0))
-        .child(
-            card(theme)
-                .child(card_header(
-                    "Appearance & Theme",
-                    "Switch between light and dark color themes.",
-                    theme,
-                ))
-                .child(
-                    div()
-                        .p(px(14.0))
-                        .rounded_lg()
-                        .bg(theme.bg_subtle)
-                        .border_1()
-                        .border_color(theme.border)
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(2.0))
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .text_color(theme.text_primary)
-                                        .child(format!("Current theme: {}", app.theme_mode.label())),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(theme.text_muted)
-                                        .child("Applies immediately across all screens"),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.0))
-                                .child(light_btn)
-                                .child(dark_btn),
-                        ),
-                ),
-        )
-        .child(
-            card(theme)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(card_header(
-                            "About ERP App",
-                            "System metadata and stack information.",
-                            theme,
-                        ))
-                        .child(badge("Offline", BadgeTone::Neutral, theme)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(12.0))
-                        .child(info_item("Version", "v0.1.0"))
-                        .child(info_item("Frontend Engine", "GPUI (Rust Native)"))
-                        .child(info_item("Backend Stack", "Axum + Lambda HTTP + SQLx")),
-                ),
-        )
+                    Card {
+                        CardHeader {
+                            div { class: "flex items-center gap-2",
+                                span { class: "text-xl", "ℹ️" }
+                                CardTitle { class: "text-lg font-semibold", "About ERP App" }
+                            }
+                            CardDescription { "System metadata and software version." }
+                        }
+                        CardContent { class: "grid gap-3 sm:grid-cols-3 text-sm pt-2",
+                            div { class: "p-3 bg-stone-50 dark:bg-stone-800/50 rounded-lg border border-stone-200 dark:border-stone-700/60",
+                                div { class: "text-xs text-gray-500 dark:text-gray-400", "Version" }
+                                div { class: "font-semibold text-gray-900 dark:text-gray-100 mt-0.5", "v0.1.0" }
+                            }
+                            div { class: "p-3 bg-stone-50 dark:bg-stone-800/50 rounded-lg border border-stone-200 dark:border-stone-700/60",
+                                div { class: "text-xs text-gray-500 dark:text-gray-400", "Engine" }
+                                div { class: "font-semibold text-gray-900 dark:text-gray-100 mt-0.5", "Dioxus (Rust WASM)" }
+                            }
+                            div { class: "p-3 bg-stone-50 dark:bg-stone-800/50 rounded-lg border border-stone-200 dark:border-stone-700/60",
+                                div { class: "text-xs text-gray-500 dark:text-gray-400", "Backend" }
+                                div { class: "font-semibold text-green-600 dark:text-green-400 mt-0.5", "Axum + Lambda" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

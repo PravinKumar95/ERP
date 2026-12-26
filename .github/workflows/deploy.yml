@@ -1,4 +1,4 @@
-name: Deploy Frontend to GitHub Pages
+name: Deploy to GitHub Pages
 
 on:
   push:
@@ -6,8 +6,11 @@ on:
     paths:
       - "erp-app/src/**"
       - "erp-app/assets/**"
-      - "erp-app/index.html"
+      - "erp-app/locales/**"
+      - "erp-app/input.css"
       - "erp-app/Cargo.toml"
+      - "erp-app/Dioxus.toml"
+      - "erp-app/build.rs"
       - "Cargo.lock"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
@@ -27,41 +30,29 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain (nightly required by gpui-pre-web)
-        uses: dtolnay/rust-toolchain@nightly
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
-      - name: Install matching wasm-bindgen-cli
-        run: |
-          WB_VERSION=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/"/, "", $3); print $3}' Cargo.lock | head -n 1)
-          echo "Installing wasm-bindgen-cli v${WB_VERSION}"
-          cargo install wasm-bindgen-cli --version "${WB_VERSION}" --locked
+      - name: Install cargo-binstall
+        uses: cargo-bins/cargo-binstall@main
 
-      - name: Build GPUI Web App (WASM Release)
+      - name: Install Dioxus CLI
+        run: cargo binstall dioxus-cli -y
+
+      - name: Build Dioxus App
+        working-directory: ./erp-app
         env:
-          BACKEND_URL: ${{ vars.BACKEND_URL || 'http://127.0.0.1:9000/lambda-url/erp-backend' }}
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
         run: |
-          cargo rustc --release --package erp-app --target wasm32-unknown-unknown -- \
-            -C link-arg=-zstack-size=8388608
-
-      - name: Bundle static site for GitHub Pages
-        run: |
-          rm -rf erp-app/dist
-          mkdir -p erp-app/dist
-          wasm-bindgen \
-            target/wasm32-unknown-unknown/release/erp-app.wasm \
-            --out-dir erp-app/dist \
-            --out-name erp-app \
-            --target web \
-            --no-typescript
-          cp erp-app/index.html erp-app/dist/index.html
-          cp erp-app/index.html erp-app/dist/404.html
+          dx bundle --release --out-dir docs
+          mv docs/public/* docs
+          cp docs/index.html docs/404.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -69,7 +60,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./erp-app/dist
+          path: ./erp-app/docs
 
       - name: Deploy to GitHub Pages
         id: deployment

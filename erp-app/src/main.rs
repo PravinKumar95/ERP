@@ -1,76 +1,139 @@
-// Initial deployment trigger.
-#![cfg_attr(target_family = "wasm", no_main)]
+use dioxus::logger::tracing;
+use dioxus::prelude::*;
+use tracing::Level;
 
-mod app;
 mod components;
+mod i18n;
 mod layouts;
 mod models;
 mod routes;
 mod screens;
 mod services;
-mod theme;
 
-use app::ErpApp;
-use components::text_input::bind_text_input_keys;
-use gpui::{App, Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
-#[cfg(not(target_family = "wasm"))]
-use gpui::{KeyBinding, actions};
+use crate::routes::PublicRoute;
 
-#[cfg(not(target_family = "wasm"))]
-use gpui_platform::application;
-#[cfg(target_family = "wasm")]
-use gpui_platform::single_threaded_web as application;
+const FAVICON: Asset = asset!("/assets/favicon.ico");
 
-#[cfg(not(target_family = "wasm"))]
-actions!(erp_app, [Quit]);
-
-#[cfg(target_family = "wasm")]
-fn load_web_fonts(cx: &App) {
-    use std::borrow::Cow;
-
-    let fonts = vec![
-        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Regular.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Bold.ttf").as_slice()),
-    ];
-    cx.text_system()
-        .add_fonts(fonts)
-        .expect("failed to load bundled Noto Sans fonts");
-}
-
-fn run_app() {
-    application().run(|cx: &mut App| {
-        #[cfg(target_family = "wasm")]
-        load_web_fonts(cx);
-
-        bind_text_input_keys(cx);
-        #[cfg(not(target_family = "wasm"))]
-        {
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-        }
-
-        let bounds = Bounds::centered(None, size(px(1200.0), px(760.0)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(720.0), px(480.0))),
-                ..Default::default()
-            },
-            |_, cx| cx.new(ErpApp::new),
-        )
-        .expect("failed to open ERP window");
-        cx.activate(true);
-    });
-}
-
-#[cfg(not(target_family = "wasm"))]
 fn main() {
-    run_app();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        dioxus_sdk::storage::set_dir!();
+    }
+    dioxus::logger::init(Level::INFO).expect("failed to init logger");
+    dioxus::launch(App);
 }
 
-#[cfg(target_family = "wasm")]
-#[wasm_bindgen::prelude::wasm_bindgen(start)]
-pub fn start() {
-    gpui_platform::web_init();
-    run_app();
+#[derive(Clone, Copy)]
+pub struct LoginAction(pub Callback<crate::screens::login::LoginInfo>);
+
+#[derive(Clone, Copy)]
+pub struct LogoutAction(pub Callback<()>);
+
+#[component]
+fn App() -> Element {
+    let _i18n = i18n::use_app_i18n();
+    let auth_token = dioxus_sdk::storage::use_storage::<dioxus_sdk::storage::LocalStorage, _>(
+        "auth_token".to_string(),
+        || None::<String>,
+    );
+    let auth_email = dioxus_sdk::storage::use_storage::<dioxus_sdk::storage::LocalStorage, _>(
+        "auth_email".to_string(),
+        || None::<String>,
+    );
+    let session_cookies = dioxus_sdk::storage::use_storage::<dioxus_sdk::storage::LocalStorage, _>(
+        "session_cookies".to_string(),
+        || None::<Vec<String>>,
+    );
+    let session_expired = use_signal(|| false);
+
+    let auth_session = services::AuthSession {
+        token: auth_token,
+        session_cookies,
+        auth_email,
+        session_expired,
+    };
+    use_context_provider(|| auth_session);
+
+    use_context_provider(|| {
+        let mut auth_token = auth_token;
+        let mut auth_email = auth_email;
+        let mut session_cookies = session_cookies;
+        let mut session_expired = session_expired;
+        LoginAction(Callback::new(move |info: crate::screens::login::LoginInfo| {
+            auth_token.set(Some(info.token));
+            auth_email.set(Some(info.email));
+            session_cookies.set(info.session_cookies);
+            session_expired.set(false);
+        }))
+    });
+
+    use_context_provider(|| {
+        LogoutAction(Callback::new(move |()| {
+            auth_session.logout();
+        }))
+    });
+
+    // Check token expiry on mount / startup
+    use_effect(move || {
+        let auth = auth_session;
+        if let Some(token) = auth.token.cloned() {
+            if services::is_jwt_expired(&token) {
+                spawn(async move {
+                    if auth.refresh().await.is_err() {
+                        auth.expire_session();
+                    }
+                });
+            }
+        }
+    });
+
+    // Periodic check for token expiry every 30 seconds
+    dioxus_sdk::time::use_interval(std::time::Duration::from_secs(30), move |()| {
+        let auth = auth_session;
+        if let Some(token) = auth.token.cloned() {
+            if services::is_jwt_expired(&token) {
+                spawn(async move {
+                    if auth.refresh().await.is_err() {
+                        auth.expire_session();
+                    }
+                });
+            }
+        }
+    });
+
+    rsx! {
+        crate::components::toast::ToastProvider {
+            document::Meta {
+                name: "viewport",
+                content: "width=device-width, initial-scale=1.0, viewport-fit=cover",
+            }
+            document::Link { rel: "icon", href: FAVICON }
+            document::Stylesheet { href: asset!("/assets/tailwind.css") }
+            document::Stylesheet { href: asset!("/assets/dx-components-theme.css") }
+
+            if auth_token().is_some() {
+                div { class: "w-full h-[100dvh] dark:bg-stone-900",
+                    Router::<crate::routes::AuthenticatedRoute> {}
+                }
+            } else {
+                div { class: "min-h-[100dvh] w-full bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-white transition-colors duration-200",
+                    header { class: "w-full max-w-7xl mx-auto px-6 py-6 flex items-center justify-between",
+                        div { class: "flex items-center gap-2.5 font-bold text-xl tracking-tight text-stone-900 dark:text-white",
+                            crate::components::logo::Logo { class: "h-7 w-7" }
+                            span { "erp" }
+                        }
+                        crate::components::theme_toggle::ThemeToggle {}
+                    }
+                    main { class: "flex-1 flex items-center justify-center p-4 sm:p-6",
+                        div { class: "w-full max-w-md",
+                            Router::<PublicRoute> {}
+                        }
+                    }
+                    footer { class: "w-full max-w-7xl mx-auto px-6 py-6 text-center text-xs text-stone-500",
+                        "ERP — Powered by Dioxus & Rust"
+                    }
+                }
+            }
+        }
+    }
 }
