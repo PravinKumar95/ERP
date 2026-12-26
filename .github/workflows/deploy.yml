@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "erp-app/src/**"
+      - "erp-app/assets/**"
       - "erp-app/index.html"
       - "erp-app/Cargo.toml"
       - "Cargo.lock"

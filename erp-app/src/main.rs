@@ -24,8 +24,24 @@ use gpui_platform::single_threaded_web as application;
 #[cfg(not(target_family = "wasm"))]
 actions!(erp_app, [Quit]);
 
+#[cfg(target_family = "wasm")]
+fn load_web_fonts(cx: &App) {
+    use std::borrow::Cow;
+
+    let fonts = vec![
+        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Regular.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/NotoSans-Bold.ttf").as_slice()),
+    ];
+    cx.text_system()
+        .add_fonts(fonts)
+        .expect("failed to load bundled Noto Sans fonts");
+}
+
 fn run_app() {
     application().run(|cx: &mut App| {
+        #[cfg(target_family = "wasm")]
+        load_web_fonts(cx);
+
         bind_text_input_keys(cx);
         #[cfg(not(target_family = "wasm"))]
         {
