@@ -7,6 +7,10 @@ pub const BACKEND_URL: &str = match option_env!("BACKEND_URL") {
     None => "http://127.0.0.1:9000/lambda-url/erp-backend",
 };
 
+fn backend_url() -> &'static str {
+    BACKEND_URL.trim_end_matches('/')
+}
+
 #[cfg(target_family = "wasm")]
 const SESSION_STORAGE_KEY: &str = "erp_auth_session";
 
@@ -170,7 +174,7 @@ where
 pub async fn signin_async(email: String, password: String) -> Result<SignInResponse, String> {
     let client = reqwest::Client::new();
     let res = client
-        .post(format!("{BACKEND_URL}/api/auth/signin"))
+        .post(format!("{}/api/auth/signin", backend_url()))
         .json(&SignInPayload {
             email: &email,
             password: &password,
@@ -221,7 +225,7 @@ pub async fn signin_async(email: String, password: String) -> Result<SignInRespo
 pub async fn signup_async(name: String, email: String, password: String) -> Result<(), String> {
     let client = reqwest::Client::new();
     let res = client
-        .post(format!("{BACKEND_URL}/api/auth/signup"))
+        .post(format!("{}/api/auth/signup", backend_url()))
         .json(&SignUpPayload {
             name: &name,
             email: &email,
@@ -242,7 +246,7 @@ pub async fn signup_async(name: String, email: String, password: String) -> Resu
 pub async fn verify_email_async(email: String, otp: String) -> Result<(), String> {
     let client = reqwest::Client::new();
     let res = client
-        .post(format!("{BACKEND_URL}/api/auth/verify-email"))
+        .post(format!("{}/api/auth/verify-email", backend_url()))
         .json(&VerifyEmailPayload {
             email: &email,
             otp: &otp,
@@ -267,7 +271,7 @@ pub async fn refresh_token_async(session_cookies: Vec<String>) -> Result<StoredS
     let email = load_session().map(|s| s.email).unwrap_or_default();
     let client = reqwest::Client::new();
     let res = client
-        .post(format!("{BACKEND_URL}/api/auth/refresh"))
+        .post(format!("{}/api/auth/refresh", backend_url()))
         .json(&RefreshPayload {
             session_cookies: &session_cookies,
         })
