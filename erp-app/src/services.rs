@@ -196,7 +196,65 @@ impl AuthSession {
         if res.status().is_success() {
             res.json::<T>().await.map_err(|e| e.to_string())
         } else {
-            Err(res.text().await.unwrap_or_else(|_| "API Error".to_string()))
+            let status = res.status();
+            let text = res.text().await.unwrap_or_default();
+            if text.trim().is_empty() {
+                Err(format!("HTTP {status}"))
+            } else {
+                Err(format!("HTTP {status}: {text}"))
+            }
+        }
+    }
+
+    pub async fn post_json<T: serde::Serialize, R: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        payload: &T,
+    ) -> Result<R, String> {
+        let client = reqwest::Client::new();
+        let mut current_token = self.ensure_valid_token().await?;
+
+        let mut res = client
+            .post(format!("{}{endpoint}", backend_url()))
+            .header("Authorization", format!("Bearer {}", current_token))
+            .json(payload)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+
+        if res.status() == 401 {
+            match self.refresh().await {
+                Ok(t) => {
+                    current_token = t;
+                    res = client
+                        .post(format!("{}{endpoint}", backend_url()))
+                        .header("Authorization", format!("Bearer {}", current_token))
+                        .json(payload)
+                        .send()
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if res.status() == 401 {
+                        self.expire_session();
+                        return Err("Session expired. Please sign in again.".to_string());
+                    }
+                }
+                Err(_) => {
+                    self.expire_session();
+                    return Err("Session expired. Please sign in again.".to_string());
+                }
+            }
+        }
+
+        if res.status().is_success() {
+            res.json::<R>().await.map_err(|e| e.to_string())
+        } else {
+            let status = res.status();
+            let text = res.text().await.unwrap_or_default();
+            if text.trim().is_empty() {
+                Err(format!("HTTP {status}"))
+            } else {
+                Err(format!("HTTP {status}: {text}"))
+            }
         }
     }
 

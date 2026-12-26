@@ -59,6 +59,10 @@ pub fn Purchases() -> Element {
         "erp_custom_materials".to_string(),
         Vec::new,
     );
+    let mut local_purchases = use_storage::<LocalStorage, Vec<MaterialPurchase>>(
+        "erp_local_purchases".to_string(),
+        Vec::new,
+    );
     let mut adding_new_material = use_signal(|| false);
     let mut new_material_input = use_signal(String::new);
 
@@ -83,7 +87,16 @@ pub fn Purchases() -> Element {
     let mut is_submitting = use_signal(|| false);
     let mut is_deleting = use_signal(|| false);
 
-    let records_list = purchases.cloned().and_then(|r| r.ok()).unwrap_or_default();
+    let api_state = purchases.cloned();
+    let is_local_mode = matches!(
+        &api_state,
+        Some(Err(err)) if err.starts_with("HTTP 404") || err.contains("404 Not Found")
+    );
+    let records_list: Vec<MaterialPurchase> = match &api_state {
+        Some(Ok(list)) => list.clone(),
+        Some(Err(_)) if is_local_mode => local_purchases(),
+        _ => Vec::new(),
+    };
 
     // Build deduplicated, sorted list of known material names (from records + saved custom ones + current selection).
     let mut material_options: Vec<String> = Vec::new();
@@ -215,6 +228,32 @@ pub fn Purchases() -> Element {
             created_at: None,
         };
 
+        if is_local_mode {
+            let mut list = local_purchases();
+            if let Some(id) = form_id() {
+                if let Some(slot) = list.iter_mut().find(|p| p.id == id) {
+                    *slot = record;
+                }
+            } else {
+                let mut local_rec = record;
+                local_rec.id = format!("local-pur-{}", Utc::now().timestamp_millis());
+                list.insert(0, local_rec);
+            }
+            local_purchases.set(list);
+            is_submitting.set(false);
+            is_sheet_open.set(false);
+            form_error.set(String::new());
+            adding_new_material.set(false);
+            new_material_input.set(String::new());
+            let desc = if is_edit {
+                "Purchase record updated locally."
+            } else {
+                "Purchase record saved locally."
+            };
+            toast_api.success(tr("success"), ToastOptions::new().description(desc));
+            return;
+        }
+
         spawn(async move {
             let res = if let Some(id) = form_id() {
                 api.put(&format!("/api/purchases/{}", id), &record).await
@@ -251,6 +290,17 @@ pub fn Purchases() -> Element {
             return;
         }
         if let Some(id) = delete_id() {
+            if is_local_mode {
+                let mut list = local_purchases();
+                list.retain(|p| p.id != id);
+                local_purchases.set(list);
+                delete_id.set(None);
+                toast_api.success(
+                    tr("success"),
+                    ToastOptions::new().description("Purchase record deleted locally."),
+                );
+                return;
+            }
             is_deleting.set(true);
             spawn(async move {
                 let res = api.delete(&format!("/api/purchases/{}", id)).await;
@@ -374,8 +424,13 @@ pub fn Purchases() -> Element {
             // SECTION 2: SCROLLABLE CONTENT (Table View or Card View based on toggle)
             div { class: "flex-1 overflow-y-auto min-h-0 p-3 md:p-6",
                 div { class: "flex flex-col gap-4 w-full max-w-5xl mx-auto pb-16 md:pb-20",
-                    match purchases.cloned() {
-                        Some(Ok(_)) if !filtered_purchases.is_empty() => rsx! {
+                    if is_local_mode {
+                        div { class: "p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300",
+                            "Backend /api/purchases is not added yet — showing and saving purchases locally in this browser."
+                        }
+                    }
+                    match api_state.clone() {
+                        Some(Ok(_)) | Some(Err(_)) if !filtered_purchases.is_empty() && (is_local_mode || matches!(&api_state, Some(Ok(_)))) => rsx! {
                             if view_layout() == ViewLayout::Table {
                                 div { class: "mt-2",
                                     Card {
@@ -558,6 +613,13 @@ pub fn Purchases() -> Element {
                                 icon: "🛒",
                                 title: "No Material Purchases Found",
                                 description: "No purchase records match your search criteria or date filter."
+                            }
+                        },
+                        Some(Err(_)) if is_local_mode => rsx! {
+                            EmptyState {
+                                icon: "🛒",
+                                title: "No Local Purchases Yet",
+                                description: "Click '+ Add Purchase' above to add a material purchase in this browser."
                             }
                         },
                         Some(Err(err)) => rsx! { ErrorState { message: err } },
